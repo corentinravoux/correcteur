@@ -34,7 +34,7 @@ Issues = "https://github.com/corentinravoux/correcteur/issues"
 Changelog = "https://github.com/corentinravoux/correcteur/blob/main/CHANGELOG.md"
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "ruff"]
 
 [project.scripts]
 correcteur = "correcteur.cli:main"
@@ -51,3 +51,21 @@ markers = ["integration: starts the real LanguageTool server (skipped when it is
 
 [tool.setuptools.package-data]
 correcteur = ["resources/*.svg"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E501"]
+
+[tool.bumpversion]
+current_version = "0.1.0"
+commit = true
+tag = true
+tag_name = "v{new_version}"
+message = "Bump version: {current_version} → {new_version}"
+
+[[tool.bumpversion.files]]
+filename = "src/correcteur/__init__.py"

@@ -129,16 +129,14 @@ pytest          # the integration tests run only when LanguageTool is installed
 
 ### Release
 
-Once, on PyPI: add a trusted publisher for the project `correcteur` with owner
-`corentinravoux`, repository `correcteur`, workflow `release.yml` and
-environment `pypi`; and create the `pypi` environment in the GitHub repository
-settings. Then, for each release:
+```bash
+uvx bump-my-version bump patch   # or minor / major: sets __version__, commits, tags v<version>
+git push --follow-tags
+```
 
-1. set `__version__` in `src/correcteur/__init__.py` and date the entry in `CHANGELOG.md`;
-2. commit, then `git tag v0.1.0 && git push origin main v0.1.0`.
-
-The `release` workflow checks that the tag matches the version, builds,
-publishes to PyPI and creates the GitHub release.
+Date the entry in `CHANGELOG.md` first. The `release` workflow checks that the
+tag matches the version, builds, and creates the GitHub release with the sdist
+and wheel attached.
 
 ## Licence
 

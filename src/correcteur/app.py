@@ -5,21 +5,55 @@ from __future__ import annotations
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from PySide6.QtCore import QEvent, QLibraryInfo, QObject, QPoint, QSettings, Qt, QTimer, QTranslator, Signal
-from PySide6.QtGui import (QColor, QFont, QGuiApplication, QHelpEvent, QIcon, QKeySequence, QShortcut,
-                           QTextCharFormat, QTextCursor)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QHBoxLayout, QLabel, QMainWindow, QMenu,
-                               QMessageBox, QPlainTextEdit, QPushButton, QStyleFactory, QTextEdit, QToolTip,
-                               QVBoxLayout, QWidget, QWidgetAction)
+from PySide6.QtCore import (
+    QEvent,
+    QLibraryInfo,
+    QObject,
+    QPoint,
+    QSettings,
+    Qt,
+    QTimer,
+    QTranslator,
+    Signal,
+)
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QGuiApplication,
+    QHelpEvent,
+    QIcon,
+    QKeySequence,
+    QShortcut,
+    QTextCharFormat,
+    QTextCursor,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMenu,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QStyleFactory,
+    QTextEdit,
+    QToolTip,
+    QVBoxLayout,
+    QWidget,
+    QWidgetAction,
+)
 
+from . import i18n
 from . import issues as iss
 from . import theme as th
-from . import i18n
-from .i18n import _, language_name, ngettext
-from .latex import looks_like_latex
 from .config import Config, load
 from .dialogs import ExceptionsDialog
 from .engine import CheckResult, EngineError, LanguageTool
+from .i18n import _, language_name, ngettext
+from .latex import looks_like_latex
 from .margin import Margin, shown
 from .userdata import LANGUAGE_NAMES, UserData, language_of
 

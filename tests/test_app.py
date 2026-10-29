@@ -143,8 +143,9 @@ def test_copy_and_paste(app, window):
 
 
 def test_margin_lists_notes_and_fixes(app, window):
-    from correcteur.margin import Note
     from PySide6.QtWidgets import QPushButton
+
+    from correcteur.margin import Note
 
     checked(app, window)
     notes = window.margin.widget().findChildren(Note)

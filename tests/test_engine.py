@@ -5,12 +5,18 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
+from test_issues import LT_MATCHES
 
 from correcteur.config import Config
-from correcteur.engine import EngineError, LanguageTool, check_latex, check_paragraphs, check_text, paragraphs
+from correcteur.engine import (
+    EngineError,
+    LanguageTool,
+    check_latex,
+    check_paragraphs,
+    check_text,
+    paragraphs,
+)
 from correcteur.issues import u16_len, u16_slice
-
-from test_issues import LT_MATCHES
 
 
 class FakeLanguageTool(BaseHTTPRequestHandler):

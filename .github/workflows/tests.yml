@@ -6,6 +6,17 @@ on:
   pull_request:
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - name: Lint
+        run: ruff check .
+
   unit:
     # Everything but the real engines; the window runs on Qt's offscreen platform.
     runs-on: ubuntu-latest
@@ -48,3 +59,14 @@ jobs:
           key: engines-${{ hashFiles('src/correcteur/download.py', 'src/correcteur/french.py') }}
       - run: correcteur --download --grammalecte
       - run: pytest -q -m integration -rs
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - name: Build sdist and wheel
+        run: python -m build
