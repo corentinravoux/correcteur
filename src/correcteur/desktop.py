@@ -8,7 +8,7 @@ import shutil
 import sys
 from pathlib import Path
 
-ICON = Path(__file__).parent / "icon.svg"
+ICON = Path(__file__).parent / "resources" / "correcteur.svg"
 
 ENTRY = """[Desktop Entry]
 Type=Application

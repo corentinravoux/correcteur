@@ -23,12 +23,12 @@ def test_translate_and_plurals():
     i18n.setup("fr")
     assert i18n._("Check") == "Vérifier"
     assert i18n._("Not in the table") == "Not in the table"
-    applied = ("Applied {n} suggestion. Ctrl+Z undoes it.", "Applied {n} suggestions. Ctrl+Z undoes them.")
-    assert i18n.ngettext(*applied, 1) == "1 suggestion appliquée. Ctrl+Z l’annule."
-    assert i18n._("Checked at {time}, in {language}", time="14:20", language="x") == "Vérifié à 14:20, en x"
+    assert i18n.ngettext("{n} issue in {language}", "{n} issues in {language}", 1, language="x") == \
+        "1 point à revoir en x"
     assert i18n.language_name("English (US)") == "anglais (US)"
     i18n.setup("en")
-    assert i18n.ngettext(*applied, 2) == "Applied 2 suggestions. Ctrl+Z undoes them."
+    assert i18n.ngettext("{n} issue in {language}", "{n} issues in {language}", 2, language="French") == \
+        "2 issues in French"
 
 
 def test_every_placeholder_survives():

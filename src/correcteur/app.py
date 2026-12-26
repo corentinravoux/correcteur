@@ -3,86 +3,64 @@
 from __future__ import annotations
 
 import sys
-from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 
 from PySide6.QtCore import (
     QEvent,
     QLibraryInfo,
     QObject,
     QPoint,
-    QPointF,
-    QRectF,
     QSettings,
     Qt,
-    QTime,
     QTimer,
     QTranslator,
     Signal,
 )
 from PySide6.QtGui import (
     QColor,
+    QFont,
     QGuiApplication,
     QHelpEvent,
     QIcon,
     QKeySequence,
-    QPainter,
-    QPen,
     QShortcut,
+    QTextCharFormat,
     QTextCursor,
 )
 from PySide6.QtWidgets import (
     QApplication,
-    QButtonGroup,
     QCheckBox,
     QComboBox,
-    QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
     QMenu,
     QMessageBox,
-    QPlainTextDocumentLayout,
     QPlainTextEdit,
     QPushButton,
-    QScrollArea,
-    QSizePolicy,
+    QStyleFactory,
+    QTextEdit,
     QToolTip,
     QVBoxLayout,
     QWidget,
     QWidgetAction,
 )
 
-from . import i18n, look
+from . import i18n
 from . import issues as iss
+from . import theme as th
 from .config import Config, load
 from .dialogs import ExceptionsDialog
 from .engine import CheckResult, EngineError, LanguageTool
 from .i18n import _, language_name, ngettext
 from .latex import looks_like_latex
-from .margin import INSET, Margin, breakable, shown
+from .margin import Margin, shown
 from .userdata import LANGUAGE_NAMES, UserData, language_of
 
-ICON = Path(__file__).parent / "icon.svg"
 LANGUAGES = [("Auto", "auto"), ("Français", "fr"), ("English (US)", "en-US"), ("English (UK)", "en-GB")]
 MAX_SUGGESTIONS = 7
 NOT_A_WORD = "Not added: a dictionary entry is one word, without spaces, not starting with #."
-LINE = round(look.TEXT["lead"] * 1.75)   # from one line of the text to the next
-TOP = 34                                 # above the text, and at least on its sides
-TEXT_WIDTH = 720                         # a longer line is hard to read
-
-
-def rules(theme: str) -> str:
-    """What only this app has, beside the common look."""
-    c = look.THEMES[theme]
-    return f"""
-QPlainTextEdit, QPlainTextEdit:focus {{ background: {c['ground']}; border: 0; border-radius: 0; padding: 0;
-  font-size: {look.TEXT['lead']}px; placeholder-text-color: {c['muted']}; }}
-QScrollArea {{ border: 0; }}
-QLabel[struck="true"] {{ text-decoration: line-through; }}
-QFrame[look="note"] {{ margin: 2px 0; }}
-"""
+SHEET_WIDTH = 860
 
 
 class Bridge(QObject):
@@ -93,89 +71,45 @@ class Bridge(QObject):
     check_failed = Signal(str)
 
 
-class Spaced(QPlainTextDocumentLayout):
-    """Lines of text further apart. The text and its undo history know nothing of it."""
-
-    def blockBoundingRect(self, block):
-        rect = super().blockBoundingRect(block)
-        layout = block.layout()
-        if not layout.lineCount() or self.document().isEmpty():  # empty: the caret stays on the words of the empty page
-            return rect
-        if layout.lineAt(0).y() == 0:  # laid out by Qt since the last time
-            y = 0.0
-            for k in range(layout.lineCount()):
-                line = layout.lineAt(k)
-                pitch = max(LINE, line.height())
-                line.setPosition(QPointF(line.x(), y + (pitch - line.height()) / 2 + 0.01))
-                y += pitch
-            rect = super().blockBoundingRect(block)
-        last = layout.lineAt(layout.lineCount() - 1)
-        rect.setHeight(rect.height() + max(0, LINE - last.height()) / 2)
-        return rect
-
-
 class Editor(QPlainTextEdit):
     def __init__(self, window: Window):
         super().__init__()
         self.window_ = window
         self.issues: list[iss.Issue] = []
-        self.document().setDocumentLayout(Spaced(self.document()))
-        self.document().setDocumentMargin(TOP)
+        self.setObjectName("sheet")
+        self.setFont(th.serif(13))
+        self.document().setDocumentMargin(26)
+        self.setMaximumWidth(SHEET_WIDTH)
         self.document().contentsChange.connect(self._follow_edit)
 
     def set_issues(self, issues: list[iss.Issue]) -> None:
         self.issues = issues
-        self.viewport().update()
+        self.paint()
 
     def _follow_edit(self, pos: int, removed: int, added: int) -> None:
         if self.issues:
             self.issues = iss.shift(self.issues, pos, removed, added)
-            self.viewport().update()
+            self.paint()
         self.window_.text_edited()
 
-    def marks(self) -> list[tuple[iss.Issue, QRectF]]:
-        """The issues in view, each with the place of its words: one for each line they are on."""
-        found = []
-        block, origin = self.firstVisibleBlock(), self.contentOffset()
-        ordered = sorted((i for i in self.issues if i.length and i.end > block.position()), key=lambda i: i.offset)
-        starts = [i.offset for i in ordered]
-        while block.isValid():
-            place = self.blockBoundingGeometry(block).translated(origin)
-            if place.top() > self.viewport().height():
-                break
-            layout, first = block.layout(), block.position()
-            for issue in ordered[:bisect_right(starts, first + block.length())]:
-                if issue.end <= first:
-                    continue
-                for k in range(layout.lineCount()):
-                    line = layout.lineAt(k)
-                    start = max(issue.offset - first, line.textStart())
-                    end = min(issue.end - first, line.textStart() + line.textLength())
-                    if start < end:
-                        left, right = sorted((line.cursorToX(start)[0], line.cursorToX(end)[0]))
-                        right = min(right, line.x() + line.naturalTextWidth())  # not the space where a line turns
-                        found.append((issue, QRectF(place.left() + left, place.top() + line.y(),
-                                                    right - left, line.height())))
-            block = block.next()
-        return found
-
-    def paintEvent(self, e) -> None:
-        marks, current = self.marks(), self.window_.current_issue()
-        painter = QPainter(self.viewport())
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(look.color("selected")))
-        for issue, place in marks:
-            if issue == current:  # grey behind the word one is on
-                painter.drawRoundedRect(place.adjusted(-3, -2, 3, 3), 3, 3)
-        painter.end()
-        super().paintEvent(e)
-        painter.begin(self.viewport())
-        painter.setPen(QPen(QColor(look.color("mark")), 2))
-        for _issue, place in marks:
-            y = round(place.bottom()) + 1
-            painter.drawLine(QPointF(place.left(), y), QPointF(place.right(), y))
-        painter.end()
+    def paint(self) -> None:
+        kinds, tint = self.window_.theme.kinds, self.window_.theme.tint
+        last = self.document().characterCount() - 1
+        selections = []
+        for issue in self.issues:
+            if issue.end > last:
+                continue
+            fmt = QTextCharFormat()
+            fmt.setUnderlineStyle(QTextCharFormat.UnderlineStyle.WaveUnderline)
+            color = QColor(kinds[issue.kind])
+            fmt.setUnderlineColor(color)
+            color.setAlpha(tint)
+            fmt.setBackground(color)
+            sel = QTextEdit.ExtraSelection()
+            sel.cursor = self.span(issue)
+            sel.format = fmt
+            selections.append(sel)
+        self.setExtraSelections(selections)
 
     def span(self, issue: iss.Issue) -> QTextCursor:
         cursor = QTextCursor(self.document())
@@ -229,120 +163,6 @@ def _install_qt_french() -> None:
         app.setProperty("correcteur_fr", True)
 
 
-def _row(role: str) -> tuple[QFrame, QHBoxLayout]:
-    """The bar above the text, or the foot below it."""
-    frame = look.role(QFrame(), role)
-    row = QHBoxLayout(frame)
-    row.setContentsMargins(24, 0, look.SPACE["xl"], 0)
-    row.setSpacing(look.SPACE["s"])
-    return frame, row
-
-
-class Languages(QWidget):
-    """The languages side by side. The list holds the choice; it shows itself where there is no room for them all."""
-
-    def __init__(self, choice: QComboBox):
-        super().__init__()
-        look.role(self, "clear")
-        self.group = QButtonGroup(self)
-        row = QHBoxLayout(self)
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(2)
-        for k in range(choice.count()):
-            tab = look.role(QPushButton(choice.itemText(k)), "tab")
-            tab.setCheckable(True)
-            tab.setFocusPolicy(Qt.FocusPolicy.TabFocus)
-            tab.setToolTip(choice.toolTip())
-            self.group.addButton(tab, k)
-            row.addWidget(tab)
-        choice.currentIndexChanged.connect(lambda k: self.group.button(k).setChecked(True))
-        self.group.button(choice.currentIndex()).setChecked(True)
-        self.group.idToggled.connect(lambda k, on: choice.setCurrentIndex(k) if on else None)
-
-
-class Trouble(QWidget):
-    """What is wrong, in words, above the text; under it what to do, or what the engine said."""
-
-    def __init__(self):
-        super().__init__()
-        self.title = QLabel()
-        self.title.setWordWrap(True)
-        self.title.setStyleSheet(f"font-size: {look.TEXT['section']}px")
-        self.detail = look.role(QLabel(), "muted")
-        self.detail.setWordWrap(True)
-        self.detail.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        self.detail.setAlignment(Qt.AlignmentFlag.AlignTop)
-        for label in (self.title, self.detail):
-            label.setTextFormat(Qt.TextFormat.PlainText)
-        self.area = QScrollArea()  # the last lines of the server can be long
-        self.area.setWidgetResizable(True)
-        self.area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.area.setWidget(self.detail)
-        column = QVBoxLayout(self)
-        column.setSpacing(2)
-        column.addWidget(self.title)
-        column.addWidget(self.area)
-        self.set_sides(TOP, TOP)
-        self.hide()
-
-    def set_sides(self, left: int, right: int) -> None:
-        self.layout().setContentsMargins(left + 34, look.SIZE["page_top"], right, 0)
-        self._fit()
-
-    def say(self, title: str, detail: str) -> None:
-        self.title.setText(title)
-        self.detail.setText(detail.expandtabs(4))
-        self.show()
-        self._fit()
-
-    def _fit(self) -> None:
-        sides = self.layout().contentsMargins()
-        width = max(100, self.width() - sides.left() - sides.right())
-        self.area.setFixedHeight(max(0, min(self.detail.heightForWidth(width), 7 * self.detail.fontMetrics().height())))
-
-    def resizeEvent(self, e) -> None:
-        super().resizeEvent(e)
-        self._fit()
-
-    def paintEvent(self, e) -> None:
-        super().paintEvent(e)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(look.color("bad")), 1.75))
-        x, y = self.layout().contentsMargins().left() - 25, self.title.y() + 11
-        painter.drawEllipse(QPointF(x, y), 8, 8)
-        painter.drawLine(QPointF(x, y - 4), QPointF(x, y + 0.5))
-        painter.drawPoint(QPointF(x, y + 3.75))
-
-
-class Page(QWidget):
-    """The text, and the corrections in its margin. The blank sides give way first in a small window."""
-
-    def __init__(self, trouble: Trouble, editor: Editor, margin: Margin):
-        super().__init__()
-        self.parts = trouble, editor, margin
-        row = QHBoxLayout()
-        row.setSpacing(0)
-        row.addWidget(editor, 1)
-        row.addWidget(margin)
-        column = QVBoxLayout(self)
-        column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(0)
-        column.addWidget(trouble)
-        column.addLayout(row, 1)
-
-    def resizeEvent(self, e) -> None:
-        super().resizeEvent(e)
-        trouble, editor, margin = self.parts
-        room = min(1.0, max(0.0, (self.width() - 720) / 520))  # from the smallest window to the usual one
-        left, gap, right = (round(small + room * (wide - small)) for small, wide in ((TOP, 88), (TOP, 74), (14, 34)))
-        notes = round(300 + room * 184)
-        spare = max(0, self.width() - left - TEXT_WIDTH - gap - notes - right) // 2
-        editor.setViewportMargins(left + spare - TOP, 0, gap - TOP, 0)
-        margin.set_room(notes, right + spare)
-        trouble.set_sides(left + spare, right + spare + INSET)
-
-
 class Window(QMainWindow):
     def __init__(self, config: Config, engine: LanguageTool | None = None):
         super().__init__()
@@ -353,7 +173,6 @@ class Window(QMainWindow):
         self.pool = ThreadPoolExecutor(max_workers=1)  # one worker: checks run in order, after start-up
         self.engine_state = "starting"  # starting, ready, failed
         self.language = ""
-        self.checked_at = ""
         self.note = ""
         self.checked_text, self.checked_issues = "", []  # the last check, to come back to after an undo
         self.stale = False      # edited by hand since the last check
@@ -362,6 +181,7 @@ class Window(QMainWindow):
         self._own_edit = False  # an edit made by applying a suggestion
         self.user = UserData(config)
         self.settings = QSettings("correcteur", "correcteur")
+        self.theme = th.current()
 
         self.bridge = Bridge()
         self.bridge.ready.connect(self._engine_ready)
@@ -374,22 +194,21 @@ class Window(QMainWindow):
 
         self._build()
         self.apply_theme()
-        QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _: self.apply_theme())
+        QGuiApplication.styleHints().colorSchemeChanged.connect(lambda _: self.apply_theme(th.current()))
         self._start_engine()
 
     # ----- layout -------------------------------------------------------
     def _build(self) -> None:
         self.setWindowTitle("Correcteur")
-        self.setWindowIcon(QIcon(str(ICON)))
+        self.setWindowIcon(QIcon(str(th.ICON)))
         self.setMinimumSize(720, 460)
-        self.resize(1240, 800)
+        self.resize(1180, 720)
         if geometry := self.settings.value("geometry"):
             self.restoreGeometry(geometry)
 
         self.editor = Editor(self)
         self.editor.setPlaceholderText(_("Paste your text here, then press Check.\n\n"
-                                         "The mistakes are underlined, and their corrections appear in the margin. "
-                                         "Click one to correct it."))
+                                         "Underlined words have a suggestion: click one to fix it."))
         self.margin = Margin(self)
 
         self.lang_box = QComboBox()
@@ -397,7 +216,7 @@ class Window(QMainWindow):
             self.lang_box.addItem(_(label), code)
         self.lang_box.setCurrentIndex(self.settings.value("language", 0, type=int))
         self.lang_box.setToolTip(_("Auto detects the language of each paragraph"))
-        self.picky_box = QCheckBox(_("Style"))
+        self.picky_box = QCheckBox(_("Style suggestions"))
         self.picky_box.setToolTip(_("Also flag wordiness, repetitions and other matters of style"))
         self.picky_box.setChecked(self.settings.value("picky", "false") == "true")
         self.latex_box = QCheckBox("LaTeX")
@@ -405,68 +224,67 @@ class Window(QMainWindow):
                                     "Ticked automatically when pasted text looks like LaTeX."))
         self.latex_box.setChecked(self.settings.value("latex", "false") == "true")
 
-        self.paste_button = self._button(_("Paste and check"), _("Replace the text with the clipboard and check it"),
+        self.paste_button = self._button(_("Paste && check"), _("Replace the text with the clipboard and check it"),
                                          "Ctrl+Shift+V", self.paste_and_check)
         self.check_button = self._button(_("Check"), _("Check the text"), "Ctrl+Return", self.check)
+        self.check_button.setObjectName("primary")
         self.accept_button = self._button(_("Accept all"), _("Apply the first suggestion of every issue; "
                                                              "Ctrl+Z undoes it"), None, self.accept_all)
-        self.copy_button = self._button(_("Copy the text"), _("Copy the whole text to the clipboard"),
+        self.copy_button = self._button(_("Copy text"), _("Copy the whole text to the clipboard"),
                                         "Ctrl+Shift+C", self.copy)
-        self.status = look.role(QLabel(), "muted")
-        self.status.setTextFormat(Qt.TextFormat.PlainText)
-        self.status.setWordWrap(True)
-        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.exceptions_button = self._button(_("Exceptions"), _("Rules turned off, ignored issues and dictionary words"),
-                                              None, lambda: ExceptionsDialog(self).exec())
+        self.status = QLabel()
+        self.status.setProperty("muted", True)
+        self.exceptions_button = QPushButton()
+        self.exceptions_button.setObjectName("link")
+        self.exceptions_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.exceptions_button.setToolTip(_("Rules turned off, ignored issues and dictionary words"))
+        self.exceptions_button.clicked.connect(lambda: ExceptionsDialog(self).exec())
 
-        logo = QLabel()
-        logo.setPixmap(QIcon(str(ICON)).pixmap(28, 28))
-        self.name = look.role(QLabel("correcteur"), "name")
-        look.role(self.lang_box, "small")
-        self.lang_box.hide()
-        self.languages = Languages(self.lang_box)
-        self.bar, bar = _row("bar")
-        bar.addWidget(logo)
-        bar.addSpacing(4)
-        bar.addWidget(self.name)
-        bar.addSpacing(look.SPACE["l"])
-        bar.addWidget(self.languages)
-        bar.addWidget(self.lang_box)
-        bar.addSpacing(18)
-        bar.addWidget(self.picky_box)
-        bar.addSpacing(18)
-        bar.addWidget(self.latex_box)
-        bar.addStretch()
-        bar.addWidget(self.paste_button)
-        bar.addWidget(self.check_button)
-        self.bar.setMinimumWidth(1)  # a narrow window folds the languages, see _fold
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        top.addWidget(self.lang_box)
+        top.addSpacing(6)
+        top.addWidget(self.picky_box)
+        top.addWidget(self.latex_box)
+        top.addStretch()
+        top.addWidget(self.paste_button)
+        top.addWidget(self.check_button)
 
-        foot, row = _row("foot")
-        row.addWidget(self.status, 1)
-        row.addSpacing(look.SPACE["m"])
-        for button in (self.exceptions_button, self.accept_button, self.copy_button):
-            row.addWidget(button)
+        body = QHBoxLayout()
+        body.setSpacing(20)
+        body.addWidget(self.editor, 1)
+        body.addWidget(self.margin)
 
-        self.trouble = Trouble()
-        whole = QWidget()
-        layout = QVBoxLayout(whole)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
-        layout.addWidget(self.bar)
-        layout.addWidget(Page(self.trouble, self.editor, self.margin), 1)
-        layout.addWidget(foot)
-        self.setCentralWidget(whole)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(10)
+        bottom.addWidget(self.status)
+        bottom.addSpacing(10)
+        bottom.addWidget(self.exceptions_button)
+        bottom.addStretch(1)
+        bottom.addWidget(self.accept_button)
+        bottom.addWidget(self.copy_button)
+
+        layout = QVBoxLayout()
+        layout.setContentsMargins(18, 14, 18, 14)
+        layout.setSpacing(12)
+        layout.addLayout(top)
+        layout.addLayout(body, 1)
+        layout.addLayout(bottom)
+        desk = QWidget()
+        desk.setObjectName("desk")
+        desk.setLayout(layout)
+        self.setCentralWidget(desk)
 
         QShortcut(QKeySequence("Ctrl+Enter"), self, self.check)  # keypad Enter
         QShortcut(QKeySequence("F8"), self, lambda: self.next_issue(menu=True))
         QShortcut(QKeySequence("Shift+F8"), self, lambda: self.next_issue(backwards=True, menu=True))
-        self.editor.cursorPositionChanged.connect(self._cursor_moved)
+        self.editor.cursorPositionChanged.connect(lambda: self.margin.set_current(self.current_issue()))
         self.editor.setFocus()
         self.update_status()
 
     def _button(self, label: str, tip: str, keys: str | None, slot) -> QPushButton:
         button = QPushButton(label)
-        button.setFocusPolicy(Qt.FocusPolicy.TabFocus)  # a click leaves the keyboard to the text
+        button.setCursor(Qt.CursorShape.PointingHandCursor)
         if keys:
             QShortcut(QKeySequence(keys), self, slot)
             tip += f" ({QKeySequence(keys).toString(QKeySequence.SequenceFormat.NativeText)})"
@@ -474,34 +292,14 @@ class Window(QMainWindow):
         button.clicked.connect(slot)
         return button
 
-    def apply_theme(self, theme: str | None = None) -> None:
-        """The look, dark or light; without a theme, as the system is."""
+    def apply_theme(self, theme: th.Theme | None = None) -> None:
+        self.theme = theme or self.theme
         app = QApplication.instance()
         if isinstance(app, QApplication):
-            look.apply(app, theme, more=rules)
-        self.editor.viewport().update()
-        self.trouble.update()
+            app.setPalette(th.palette(self.theme))
+            app.setStyleSheet(th.stylesheet(self.theme))
+        self.editor.paint()
         self.refresh_margin()
-        self._fold()
-
-    def resizeEvent(self, e) -> None:
-        super().resizeEvent(e)
-        self._fold()
-
-    def _fold(self) -> None:
-        """Without room for the four languages side by side, they become a list."""
-        wide = self.bar.layout().sizeHint().width()
-        if self.languages.isHidden():
-            wide += (self.languages.sizeHint().width() + self.name.sizeHint().width() + look.SPACE["s"]
-                     - self.lang_box.sizeHint().width())
-        folded = wide > self.width()
-        self.languages.setHidden(folded)
-        self.name.setHidden(folded)
-        self.lang_box.setHidden(not folded)
-
-    def _cursor_moved(self) -> None:
-        self.margin.set_current(self.current_issue())
-        self.editor.viewport().update()
 
     # ----- engine -------------------------------------------------------
     def _emit(self, signal, *args) -> None:
@@ -537,8 +335,7 @@ class Window(QMainWindow):
             return
         self.engine_state = "failed"
         self.update_status()
-        self.trouble.say(_("LanguageTool did not start"),
-                         f"{message}\n{_('Close Correcteur and open it again.')}")
+        QMessageBox.critical(self, _("LanguageTool did not start"), message)
 
     # ----- checking -----------------------------------------------------
     def check(self) -> None:
@@ -552,7 +349,6 @@ class Window(QMainWindow):
         else:
             self.note = _("Checking…") if self.engine_state == "ready" else _("Starting LanguageTool, then checking…")
             self.checking = True
-            self.trouble.hide()
             self.check_button.setEnabled(False)
             self.pool.submit(self._run_check, text, self.lang_box.currentData(), self.picky_box.isChecked(),
                              set(self.user.rules), self.latex_box.isChecked())
@@ -576,7 +372,6 @@ class Window(QMainWindow):
         self.checked_text, self.checked_issues, self.stale = text, result.issues, False
         self.editor.set_issues(self.user.filter(result.issues, text))
         self.language = result.language
-        self.checked_at = QTime.currentTime().toString("HH:mm")
         self.note = _("Some results are missing: the text may be too long.") if result.incomplete else ""
         self.update_status(keep_note=bool(self.note))
         self.refresh_margin()
@@ -588,34 +383,29 @@ class Window(QMainWindow):
             return
         self.note = _("The check failed.")
         self.update_status(keep_note=True)
-        self.trouble.say(_("The check failed"), message)
+        QMessageBox.warning(self, _("The check failed"), message)
 
     # ----- fixing -------------------------------------------------------
     def show_menu(self, issue: iss.Issue, where: QPoint, keyboard: bool = False) -> None:
         """The issue's menu. From the keyboard, Enter applies the first suggestion and
         the next issue's menu opens; Esc stops."""
         menu = QMenu(self)
-        header = look.role(QWidget(), "clear")
-        lines = QVBoxLayout(header)
-        lines.setContentsMargins(look.SPACE["m"], 6, look.SPACE["m"], 6)
-        lines.setSpacing(2)
-        message = QLabel(breakable(issue.message))
-        message.setTextFormat(Qt.TextFormat.PlainText)
-        message.ensurePolished()
-        message.setFixedWidth(min(400, message.sizeHint().width()))
-        message.setWordWrap(True)
-        message.setFixedHeight(message.heightForWidth(message.width()))
-        lines.addWidget(message)
-        lines.addWidget(look.role(QLabel(_(issue.kind)), "muted"))
+        header = QLabel(issue.message)
+        header.setWordWrap(True)
+        header.setMaximumWidth(420)
+        header.setContentsMargins(10, 6, 10, 6)
+        header.setStyleSheet(f"color: {self.theme.muted}; "
+                             f"border-left: 3px solid {self.theme.kinds[issue.kind]};")
         action = QWidgetAction(menu)
         action.setDefaultWidget(header)
         menu.addAction(action)
         menu.addSeparator()
-        strong = look.font("body", "strong")
+        bold = QFont(menu.font())
+        bold.setBold(True)
         first = None
         for replacement in issue.replacements[:MAX_SUGGESTIONS]:
             act = menu.addAction(shown(replacement).replace("&", "&&"))
-            act.setFont(strong)
+            act.setFont(bold)
             act.triggered.connect(lambda _=False, r=replacement: self.apply(issue, r))
             first = first or act
         if not issue.replacements:
@@ -755,7 +545,7 @@ class Window(QMainWindow):
     def refresh_margin(self) -> None:
         self.margin_timer.stop()
         if not self.language:
-            self.margin.clear()
+            self.margin.show_hint(_("Issues appear here after a check."))
         else:
             self.margin.show_issues(self.editor.issues, self.editor.toPlainText())
             self.margin.set_current(self.current_issue())
@@ -798,23 +588,16 @@ class Window(QMainWindow):
             engines = getattr(self.engine, "engines", ["LanguageTool"])
             text = _("Ready to check with {engines}.", engines=_(" and ").join(engines))
         else:
+            n = len(self.editor.issues)
             language = _(" and ").join(language_name(x) for x in self.language.split(" + "))
-            text = _("Checked at {time}, in {language}", time=self.checked_at, language=language)
+            text = (_("No issues in {language}", language=language) if n == 0 else
+                    ngettext("{n} issue in {language}", "{n} issues in {language}", n, language=language))
             if self.stale:
                 text += _(" (text edited since the check)")
         self.status.setText(text)
         n = len(self.user.rules) + len(self.user.ignored)
         self.exceptions_button.setText(_("Exceptions ({n})", n=n) if n else _("Exceptions"))
         self.accept_button.setEnabled(any(i.replacements for i in self.editor.issues))
-        self.check_button.setText(_("Check again") if self.language else _("Check"))
-        # The main button is the next thing to do: bring a text, then take it back.
-        main, other = self.copy_button, self.paste_button
-        if self.editor.document().isEmpty():
-            main, other = other, main
-        if main.property("look") != "main":
-            look.role(main, "main")
-            look.role(other, None)
-        self._fold()
 
     def closeEvent(self, e) -> None:
         self._closing = True
@@ -831,8 +614,8 @@ def main() -> None:
     app = QApplication(sys.argv)
     app.setApplicationName("Correcteur")
     app.setDesktopFileName("correcteur")
-    app.setWindowIcon(QIcon(str(ICON)))
-    look.apply(app, more=rules)
+    app.setStyle(QStyleFactory.create("Fusion"))
+    app.setWindowIcon(QIcon(str(th.ICON)))
     try:
         config = load()
     except (ValueError, OSError) as e:

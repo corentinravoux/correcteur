@@ -6,8 +6,6 @@ First release.
 
 - Desktop window: paste text, check it, fix issues from the margin notes or the
   underlines, copy it back. Light and dark themes follow the desktop.
-- The common look of the author's apps, with its new logo: the text large on the
-  page, one colour under every mistake, the corrections in the margin.
 - LanguageTool runs as a private server that lives as long as the window.
 - French and English; in Auto mode each paragraph is checked in its own language.
 - LaTeX mode: commands, maths, citations and comments are skipped, prose in

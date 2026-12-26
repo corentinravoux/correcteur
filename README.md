@@ -3,7 +3,7 @@
 [![tests](https://github.com/corentinravoux/correcteur/actions/workflows/tests.yml/badge.svg)](https://github.com/corentinravoux/correcteur/actions/workflows/tests.yml)
 
 A small desktop grammar checker for French and English. Paste text, press
-**Check**, correct what is underlined, copy the result back.
+**Check**, fix what is underlined, copy the result back.
 
 Checking is done by [LanguageTool](https://github.com/languagetool-org/languagetool),
 running as a private server on your machine: no account, no subscription, and
@@ -12,7 +12,7 @@ stops when it closes, so nothing stays in memory between uses.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshot-dark.png">
-  <img alt="Correcteur: a French and an English paragraph with their mistakes underlined, and the corrections in the margin" src="docs/screenshot.png">
+  <img alt="Correcteur: a French and an English paragraph with underlined issues, and the list of issues in the margin" src="docs/screenshot.png">
 </picture>
 
 ## Install
@@ -45,25 +45,20 @@ Start **Correcteur** from the menu, or run `correcteur`.
 | Action | How |
 |---|---|
 | Check | **Check** button or `Ctrl+Enter` |
-| Paste the clipboard and check it | **Paste and check** or `Ctrl+Shift+V` |
+| Paste the clipboard and check it | **Paste & check** or `Ctrl+Shift+V` |
 | Fix one issue | click a suggestion in the margin, or click the underlined text |
 | See the explanation | read the margin note, or hover the underlined text |
 | Review issue by issue | `F8` opens the next issue's menu: `Enter` applies the suggestion and moves on, the arrows pick another, `I` ignores, `Esc` stops (`Shift+F8` goes backwards) |
 | Open the menu of the issue at the cursor | the Menu key or `Shift+F10` |
 | Apply every first suggestion | **Accept all** (`Ctrl+Z` undoes it) |
-| Copy the text | **Copy the text** or `Ctrl+Shift+C` |
+| Copy the text | **Copy text** or `Ctrl+Shift+C` |
 
-Every issue gets a note in the margin: one button per suggestion, the words it
-replaces struck through, the kind of mistake (spelling, grammar, style,
-typography) and the explanation. The note of the issue at the cursor is grey, and
-shows **Ignore** and the other actions; click a note to go to its words. The
-window follows the desktop's light or dark setting. In a narrow window, the
-languages become a list.
+Every issue gets a note in the margin: the flagged words struck through, the
+explanation, and one button per suggestion. Colours: red spelling, blue
+grammar, green style, amber typography. The window follows the desktop's light
+or dark setting.
 
-When LanguageTool does not start or a check fails, the reason is written above the
-text.
-
-**Style** enables LanguageTool's "picky" rules (wordiness,
+**Style suggestions** enables LanguageTool's "picky" rules (wordiness,
 repetitions…). In **Auto** mode each paragraph is checked in its own language,
 so French and English can be mixed in one text.
 
@@ -73,12 +68,12 @@ and footnotes are checked. It is ticked automatically when pasted text looks
 like LaTeX. An issue that overlaps a command has no suggestion, so that fixing
 it cannot break the command.
 
-**Ignore** and **Turn off the rule**, in a margin note or the menu of an
+**Ignore** and **Turn off rule**, in a margin note or the menu of an
 underline, last across sessions: an ignored issue is never flagged again for the
-same text, a rule turned off is never applied. Spelling has no "Turn off the rule":
-add the word to the dictionary instead. **Add to the dictionary** adds the word to
+same text, a rule turned off is never applied. Spelling has no "Turn off rule":
+add the word to the dictionary instead. **Add to dictionary** adds the word to
 the dictionary of the paragraph's language; the menu also offers the dictionary
-of all languages. The **Exceptions** button at the bottom lists the rules turned
+of all languages. The **Exceptions** link at the bottom lists the rules turned
 off, the ignored issues and the dictionary words, each with a way to undo it.
 
 In LaTeX mode, macros without arguments read as what they stand for: those
@@ -132,11 +127,6 @@ pip install -e ".[dev]"
 pytest          # the integration tests run only when LanguageTool is installed
 ```
 
-The look (`look.py`, `fonts/` and the drawings `*.svg`) is written by onelook, the
-common look of the author's apps, with `onelook write correcteur src/correcteur`.
-Do not edit or format these files. Colours and sizes are read from `look.py`; what
-only this app has is in `rules` in `app.py`.
-
 ### Release
 
 ```bash
@@ -151,5 +141,4 @@ and wheel attached.
 ## Licence
 
 MIT. LanguageTool (LGPL-2.1) and Grammalecte (GPL-3.0) are downloaded
-separately, not bundled. The fonts Barlow and IBM Plex Mono are bundled under the
-SIL Open Font License (`src/correcteur/fonts/`).
+separately, not bundled.

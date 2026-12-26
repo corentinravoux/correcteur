@@ -81,9 +81,8 @@ def checked(app, window, text=TEXT):
 def test_check_shows_issues(app, window):
     found = checked(app, window)
     assert len(found) == 3
-    assert [issue for issue, _ in window.editor.marks()] == found  # underlined
-    assert window.margin.widget().findChildren(QLabel)[0].text() == "3 to review"
-    assert window.status.text() == f"Checked at {window.checked_at}, in French"
+    assert len(window.editor.extraSelections()) == 3
+    assert window.status.text() == "3 issues in French"
     assert window.engine.calls[-1] == (TEXT, "auto", False)
 
 
@@ -151,7 +150,7 @@ def test_margin_lists_notes_and_fixes(app, window):
     checked(app, window)
     notes = window.margin.widget().findChildren(Note)
     assert [n.issue.rule_id for n in notes] == ["R0", "R1", "R2"]
-    chip = next(b for b in notes[1].findChildren(QPushButton) if b.property("look") == "small")
+    chip = next(b for b in notes[1].findChildren(QPushButton) if b.objectName() == "chip")
     chip.click()
     assert "des pommes" in window.editor.toPlainText()
     wait_for(app, lambda: len(window.margin.widget().findChildren(Note)) == 2)
@@ -170,17 +169,13 @@ def test_reveal_and_next_issue(app, window):
 
 
 def test_theme_switch_repaints(app, window):
-    from correcteur import look
+    from correcteur import theme
 
-    window.show()
     checked(app, window)
-    for theme in ("dark", "light"):
-        window.apply_theme(theme)
-        image = window.editor.viewport().grab().toImage()
-        for _, words in window.editor.marks():
-            under = {image.pixelColor(int(words.center().x()), y).name().upper()
-                     for y in range(int(words.bottom()) - 1, int(words.bottom()) + 5)}
-            assert look.THEMES[theme]["mark"] in under
+    window.apply_theme(theme.DARK)
+    colors = {s.format.underlineColor().name().upper() for s in window.editor.extraSelections()}
+    assert colors <= {c.upper() for c in theme.DARK.kinds.values()}
+    window.apply_theme(theme.LIGHT)
 
 
 def test_turn_off_and_on_a_rule(app, window, tmp_path):
@@ -238,10 +233,10 @@ def test_spelling_notes_offer_no_turn_off(app, window):
     from correcteur.margin import Note
 
     checked(app, window)
-    labels = {n.issue.kind: [b.text() for b in n.findChildren(QPushButton) if b.property("look") == "link"]
+    labels = {n.issue.kind: [b.text() for b in n.findChildren(QPushButton) if b.objectName() == "link"]
               for n in window.margin.widget().findChildren(Note)}
-    assert labels["spelling"] == ["Ignore", "Add to the dictionary"]
-    assert labels["grammar"] == ["Ignore", "Turn off the rule"]
+    assert labels["spelling"] == ["Ignore", "Add to dictionary"]
+    assert labels["grammar"] == ["Ignore", "Turn off rule"]
 
 
 def test_keyboard_review_loop(app, window, monkeypatch):
@@ -277,10 +272,10 @@ def test_french_interface(app, tmp_path):
     try:
         assert w.check_button.text() == "Vérifier" and w.lang_box.itemText(2) == "Anglais (US)"
         checked(app, w)
-        assert w.status.text() == f"Vérifié à {w.checked_at}, en français"
+        assert w.status.text() == "3 points à revoir en français"
         w.language = "French + English (US)"
         w.update_status()
-        assert w.status.text() == f"Vérifié à {w.checked_at}, en français et anglais (US)"
+        assert w.status.text() == "3 points à revoir en français et anglais (US)"
         assert w.margin.widget().findChildren(QLabel)[0].text() == "3 à revoir"
     finally:
         w.close()
@@ -327,26 +322,25 @@ def test_undo_back_to_the_checked_text_restores_the_issues(app, window):
     window.editor.undo()
     assert window.editor.toPlainText() == TEXT
     assert [i.rule_id for i in window.editor.issues] == ["R0", "R1", "R2"]
-    assert window.status.text() == f"Checked at {window.checked_at}, in French"
+    assert window.status.text() == "3 issues in French"
 
 
 def test_status_says_when_the_text_changed_since_the_check(app, window):
     found = checked(app, window)
     window.apply(found[0], "Ils ont")  # applying a suggestion is not a hand edit
-    assert window.status.text() == f"Checked at {window.checked_at}, in French"
+    assert window.status.text() == "2 issues in French"
     window.editor.moveCursor(window.editor.textCursor().MoveOperation.End)
     window.editor.insertPlainText(" Fin.")
-    assert window.status.text() == f"Checked at {window.checked_at}, in French (text edited since the check)"
+    assert window.status.text() == "2 issues in French (text edited since the check)"
 
 
 def test_paste_clears_the_old_result_at_once(app, window):
     found = checked(app, window)
     QApplication.clipboard().setText("Court.")
     window.engine.check = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("engine down"))
+    window._check_failed = lambda message: None   # no dialog in the test
     window.paste_and_check()
-    assert window.margin.widget().findChildren(QLabel) == []
-    wait_for(app, lambda: window.trouble.isVisibleTo(window))
-    assert (window.trouble.title.text(), window.trouble.detail.text()) == ("The check failed", "engine down")
+    assert window.margin.widget().findChildren(QLabel)[0].text() == "Issues appear here after a check."
     window.apply(found[2], "Healpy")    # an outdated issue, beyond the new text: nothing happens
     assert window.editor.toPlainText() == "Court."
 

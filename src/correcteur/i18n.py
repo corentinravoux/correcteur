@@ -14,23 +14,20 @@ _language = "en"
 
 FR = {
     # Main window
-    "Paste and check": "Coller et vérifier",
+    "Paste && check": "Coller && vérifier",
     "Check": "Vérifier",
-    "Check again": "Revérifier",
     "Accept all": "Tout accepter",
-    "Copy the text": "Copier le texte",
-    "Style": "Style",
+    "Copy text": "Copier le texte",
+    "Style suggestions": "Suggestions de style",
     "Exceptions": "Exceptions",
     "Exceptions ({n})": "Exceptions ({n})",
     "Auto": "Auto",
     "Français": "Français",
     "English (US)": "Anglais (US)",
     "English (UK)": "Anglais (R.-U.)",
-    "Paste your text here, then press Check.\n\n"
-    "The mistakes are underlined, and their corrections appear in the margin. Click one to correct it.":
+    "Paste your text here, then press Check.\n\nUnderlined words have a suggestion: click one to fix it.":
         "Collez votre texte ici, puis appuyez sur Vérifier.\n\n"
-        "Les fautes sont soulignées, et leurs corrections apparaissent dans la marge. Cliquez sur l’une d’elles pour la "
-        "corriger.",
+        "Les mots soulignés ont une suggestion : cliquez sur l’un d’eux pour le corriger.",
     "Auto detects the language of each paragraph": "Auto détecte la langue de chaque paragraphe",
     "Also flag wordiness, repetitions and other matters of style":
         "Signaler aussi les longueurs, les répétitions et d’autres questions de style",
@@ -62,7 +59,6 @@ FR = {
     "The check failed.": "La vérification a échoué.",
     "The check failed": "La vérification a échoué",
     "LanguageTool did not start": "LanguageTool n’a pas démarré",
-    "Close Correcteur and open it again.": "Fermez Correcteur et rouvrez-le.",
     "No suggestion to apply.": "Aucune suggestion à appliquer.",
     "Applied {n} suggestion. Ctrl+Z undoes it.": "{n} suggestion appliquée. Ctrl+Z l’annule.",
     "Applied {n} suggestions. Ctrl+Z undoes them.": "{n} suggestions appliquées. Ctrl+Z les annule.",
@@ -74,7 +70,9 @@ FR = {
     "Text copied.": "Texte copié.",
     "LaTeX detected: commands and maths are skipped. Checking…":
         "LaTeX détecté : commandes et formules ignorées. Vérification…",
-    "Checked at {time}, in {language}": "Vérifié à {time}, en {language}",
+    "{n} issue in {language}": "{n} point à revoir en {language}",
+    "{n} issues in {language}": "{n} points à revoir en {language}",
+    "No issues in {language}": "Aucun point à revoir en {language}",
     " (text edited since the check)": " (texte modifié depuis la vérification)",
     "Not added: a dictionary entry is one word, without spaces, not starting with #.":
         "Non ajouté\u00a0: une entrée du dictionnaire est un seul mot, sans espace, qui ne commence pas par #.",
@@ -88,11 +86,11 @@ FR = {
     "Add “{word}” to the dictionary of all &languages":
         "Ajouter « {word} » au dictionnaire de toutes les &langues",
     "&Turn off this rule": "&Désactiver cette règle",
-    "Add to the dictionary": "Ajouter au dictionnaire",
+    "Add to dictionary": "Ajouter au dictionnaire",
     "Add “{word}” to the {language} dictionary": "Ajouter « {word} » au dictionnaire {language}",
     "Add “{word}” to the dictionary of all languages":
         "Ajouter « {word} » au dictionnaire de toutes les langues",
-    "Turn off the rule": "Désactiver la règle",
+    "Turn off rule": "Désactiver la règle",
     "Never flag this again for this text": "Ne plus signaler ceci pour ce texte",
     "Never apply this rule again": "Ne plus appliquer cette règle",
     "Show in the text": "Montrer dans le texte",
@@ -100,7 +98,8 @@ FR = {
     "(delete)": "(supprimer)",
     "{n} to review": "{n} à revoir",
     "{n} more, shown in the text.": "{n} de plus, visibles dans le texte.",
-    "Nothing to correct": "Rien à corriger",
+    "Issues appear here after a check.": "Les points à revoir apparaissent ici après une vérification.",
+    "No issues found.": "Rien à signaler.",
     "spelling": "orthographe",
     "grammar": "grammaire",
     "style": "style",
@@ -120,9 +119,6 @@ FR = {
         "Ces points ont été ignorés et ne sont plus signalés pour le même texte.",
     "Words that are never flagged as misspelt, for every language or for one.":
         "Mots jamais signalés comme fautes d’orthographe, pour toutes les langues ou pour une seule.",
-    "No rule is turned off.": "Aucune règle n’est désactivée.",
-    "Nothing is ignored yet.": "Rien n’est ignoré pour l’instant.",
-    "The dictionary is empty.": "Le dictionnaire est vide.",
     "Rule": "Règle",
     "Identifier": "Identifiant",
     "Text": "Texte",

@@ -14,15 +14,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
-    QStackedWidget,
     QTabWidget,
+    QToolTip,
     QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
 
-from . import look
 from .i18n import _
 from .userdata import LANGUAGE_NAMES
 
@@ -35,26 +34,21 @@ if TYPE_CHECKING:
 class _Page(QWidget):
     """A filterable list with a button acting on the selected rows."""
 
-    def __init__(self, intro: str, columns: list[str], action: str, on_action, nothing: str):
+    def __init__(self, intro: str, columns: list[str], action: str, on_action):
         super().__init__()
-        look.role(self, "clear")
         self.on_action = on_action
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(look.SPACE["m"])
+        layout.setContentsMargins(0, 10, 0, 0)
         hint = QLabel(intro)
         hint.setWordWrap(True)
-        look.role(hint, "muted")
+        hint.setProperty("muted", True)
         layout.addWidget(hint)
         self.search = QLineEdit()
         self.search.setPlaceholderText(_("Filter"))
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._filter)
         layout.addWidget(self.search)
-        self.nothing = QLabel(nothing)
-        self.nothing.setAlignment(Qt.AlignmentFlag.AlignTop)
-        layout.addWidget(self.nothing, 1)
-        self.tree = look.role(QTreeWidget(), "rows")
+        self.tree = QTreeWidget()
         self.tree.setHeaderLabels(columns)
         self.tree.setRootIsDecorated(False)
         self.tree.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -62,7 +56,6 @@ class _Page(QWidget):
         self.tree.itemSelectionChanged.connect(self._selection)
         layout.addWidget(self.tree, 1)
         self.extra = QHBoxLayout()
-        self.extra.setSpacing(look.SPACE["s"])
         layout.addLayout(self.extra)
         self.button = QPushButton(action)
         self.button.setEnabled(False)
@@ -80,12 +73,7 @@ class _Page(QWidget):
         self.tree.sortItems(0, Qt.SortOrder.AscendingOrder)
         for column in range(self.tree.columnCount()):
             self.tree.resizeColumnToContents(column)
-            if column < self.tree.columnCount() - 1:  # the last one takes the rest
-                self.tree.setColumnWidth(column, self.tree.columnWidth(column) + look.SPACE["xl"])
         self._filter(self.search.text())
-        for widget in (self.search, self.tree, self.button):
-            widget.setVisible(bool(rows))
-        self.nothing.setVisible(not rows)
 
     def _filter(self, text: str) -> None:
         needle = text.casefold()
@@ -104,22 +92,18 @@ class ExceptionsDialog(QDialog):
         self.window_ = window
         self.user = window.user
         self.setWindowTitle(_("Exceptions"))
-        self.resize(680, 540)
+        self.resize(620, 480)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, look.SPACE["xl"], 24, look.SPACE["xl"])
-        layout.setSpacing(look.SPACE["l"])
-        self.tabs = look.role(QTabWidget(), "clear")
+        layout.setContentsMargins(18, 14, 18, 14)
+        self.tabs = QTabWidget()
         layout.addWidget(self.tabs, 1)
 
         self.rules = _Page(_("These rules are never applied. Turn one back on to see its issues at the next check."),
-                           [_("Rule"), _("Identifier")], _("Turn back on"), self._enable,
-                           _("No rule is turned off."))
+                           [_("Rule"), _("Identifier")], _("Turn back on"), self._enable)
         self.ignored = _Page(_("These issues were ignored and are never flagged again for the same text."),
-                             [_("Text"), _("Rule"), _("Identifier")], _("Flag again"), self._unignore,
-                             _("Nothing is ignored yet."))
+                             [_("Text"), _("Rule"), _("Identifier")], _("Flag again"), self._unignore)
         self.words = _Page(_("Words that are never flagged as misspelt, for every language or for one."),
-                           [_("Word"), _("Language")], _("Remove"), self._remove_words,
-                           _("The dictionary is empty."))
+                           [_("Word"), _("Language")], _("Remove"), self._remove_words)
         self.new_word = QLineEdit()
         self.new_word.setPlaceholderText(_("New word"))
         self.new_word.returnPressed.connect(self._add_word)
@@ -131,19 +115,12 @@ class ExceptionsDialog(QDialog):
         for k, widget in enumerate((self.new_word, self.new_lang, add)):
             self.words.extra.insertWidget(k, widget)
 
-        self.refused = look.role(QLabel(_(NOT_A_WORD)), "error")
-        self.refused.hide()
-        self.words.layout().addWidget(self.refused)
-        self.new_word.textEdited.connect(lambda: self._refuse(False))
-
         for page in (self.rules, self.ignored, self.words):
             self.tabs.addTab(page, "")
-        look.role(self.tabs.findChild(QStackedWidget), "clear")  # else a darker box behind the page
-        buttons = look.role(QDialogButtonBox(QDialogButtonBox.StandardButton.Close), "clear")
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
         self.refresh()
-        self.setFocus()  # else the first tab wears the ring
 
     def refresh(self) -> None:
         self.rules.fill([([desc or rule, rule], rule) for rule, desc in self.user.rules.items()])
@@ -178,13 +155,8 @@ class ExceptionsDialog(QDialog):
             return
         if self.user.add_word(word, self.new_lang.currentData()):
             self.new_word.clear()
-            self._refuse(False)
             self.refresh()
         else:
-            self._refuse(True)
+            QToolTip.showText(self.new_word.mapToGlobal(self.new_word.rect().bottomLeft()),
+                              _(NOT_A_WORD), self.new_word)
             self.new_word.selectAll()
-
-    def _refuse(self, refused: bool) -> None:
-        self.new_word.setProperty("wrong", "true" if refused else "false")
-        look.refresh(self.new_word)
-        self.refused.setVisible(refused)
