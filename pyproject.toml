@@ -50,7 +50,7 @@ testpaths = ["tests"]
 markers = ["integration: starts the real LanguageTool server (skipped when it is not installed)"]
 
 [tool.setuptools.package-data]
-correcteur = ["resources/*.svg"]
+correcteur = ["resources/*.svg", "fonts/*"]
 
 [tool.ruff]
 line-length = 88

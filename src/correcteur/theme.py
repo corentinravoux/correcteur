@@ -32,14 +32,14 @@ class Theme:
 
 
 LIGHT = Theme(
-    name="light", desk="#E8EAED", paper="#FFFFFF", ink="#1E2227", muted="#646B75", rule="#D3D8DE",
-    hover="#F1F3F5", selection="#CDDDF5", focus="#2563B8",
+    name="light", desk="#E9E9E9", paper="#FFFFFF", ink="#1B1B1A", muted="#5C5B57", rule="#D6D6D6",
+    hover="#F4F4F4", selection="#C6E2EA", focus="#1F7A92",
     kinds={"spelling": "#C4302B", "grammar": "#2563B8", "style": "#2F7D4E", "typography": "#9A5B00"},
     tint=26,
 )
 DARK = Theme(
-    name="dark", desk="#141619", paper="#1E2125", ink="#E4E6E9", muted="#969CA5", rule="#30353B",
-    hover="#272B30", selection="#2C4466", focus="#6FA3F0",
+    name="dark", desk="#0F0F0F", paper="#1A1A1A", ink="#F0EFEC", muted="#A5A49F", rule="#383838",
+    hover="#333333", selection="#24465A", focus="#8CC4D2",
     kinds={"spelling": "#F2736B", "grammar": "#6FA3F0", "style": "#6CC28F", "typography": "#E3A64A"},
     tint=40,
 )

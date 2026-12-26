@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 from PySide6.QtCore import (
     QEvent,
@@ -19,6 +20,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QColor,
     QFont,
+    QFontDatabase,
     QGuiApplication,
     QHelpEvent,
     QIcon,
@@ -616,6 +618,11 @@ def main() -> None:
     app.setDesktopFileName("correcteur")
     app.setStyle(QStyleFactory.create("Fusion"))
     app.setWindowIcon(QIcon(str(th.ICON)))
+    for file in (Path(__file__).parent / "fonts").glob("*.ttf"):
+        QFontDatabase.addApplicationFont(str(file))
+    font = app.font()
+    font.setFamilies(["Barlow", *font.families()])
+    app.setFont(font)
     try:
         config = load()
     except (ValueError, OSError) as e:
