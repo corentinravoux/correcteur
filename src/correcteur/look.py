@@ -207,8 +207,10 @@ def stylesheet(theme):
     edge = f"{SIZE['outline']}px solid {c['outline']}"
     thin = edge if c["outline"] != "transparent" else f"1px solid {c['track']}"
     # Qt adds the borders to min-height, and draws 1.5 as 2. The ring takes its room from the padding: nothing moves.
+    # A button without outline has no border at all: Qt does not paint the background under a transparent one.
     # A QSpinBox adds 3 of its own.
     border = 2 if c["outline"] != "transparent" else 1
+    line, around, inside = (edge, 2, 0) if c["outline"] != "transparent" else ("0", 0, 2)
     high, low = SIZE["control"], SIZE["control_small"]
     # A light desk is as grey as a button: there, a button is white.
     on_desk = c["ground"] if theme == "light" else c["button"]
@@ -217,7 +219,8 @@ def stylesheet(theme):
     return f"""
 * {{ font-family: "{FONT}"; font-size: {TEXT['body']}px; color: {c['ink']}; }}
 QWidget {{ background: {c['ground']}; }}
-QWidget[look="clear"], #qt_scrollarea_vcontainer, #qt_scrollarea_hcontainer {{ background: transparent; }}
+QWidget[look="clear"], #qt_scrollarea_vcontainer, #qt_scrollarea_hcontainer,
+#qt_tabwidget_stackedwidget {{ background: transparent; }}
 QLabel, QCheckBox, QRadioButton {{ background: transparent; }}
 QLabel[look="title"] {{ font-size: {TEXT['title']}px; font-weight: {WEIGHT['strong']}; }}
 QLabel[look="name"] {{ font-size: {TEXT['body']}px; font-weight: {WEIGHT['strong']}; }}
@@ -236,22 +239,22 @@ QFrame[look="tools"] {{ background: {c['surface']}; border-top: 1px solid {c['li
 QFrame[look="rule"] {{ background: {c['line']}; min-width: 1px; max-width: 1px; min-height: 20px; max-height: 20px; }}
 QFrame[look="result"] {{ background: {result}; }}
 
-QPushButton {{ background: {c['button']}; border: {edge}; border-radius: {CORNER['control']}px;
-  min-height: {high - 4}px; padding: 0 {SPACE['l']}px; font-weight: {WEIGHT['medium']}; outline: 0; }}
+QPushButton {{ background: {c['button']}; border: {line}; border-radius: {CORNER['control']}px;
+  min-height: {high - 2 * around}px; padding: 0 {SPACE['l'] + inside}px; font-weight: {WEIGHT['medium']}; outline: 0; }}
 QPushButton:hover, QPushButton:pressed {{ background: {c['hover']}; }}
 QPushButton:disabled {{ color: {c['disabled']}; background: {c['button']}; }}
 QPushButton[look="main"] {{ background: {c['action']}; color: {c['on_action']}; }}
 QPushButton[look="main"]:hover {{ background: {c['action_hover']}; }}
 QPushButton[look="main"]:disabled {{ background: {c['button']}; color: {c['disabled']}; }}
 QPushButton[look="bad"] {{ color: {c['bad']}; }}
-QPushButton[look="small"] {{ min-height: {low - 4}px; padding: 0 10px; }}
-QPushButton[look="small"]:checked {{ border: 2px solid {c['ink']}; }}
+QPushButton[look="small"] {{ min-height: {low - 2 * around}px; padding: 0 {10 + inside}px; }}
+QPushButton[look="small"]:checked {{ border: 2px solid {c['ink']}; min-height: {low - 4}px; padding: 0 10px; }}
 QFrame[look="desk"] QPushButton[look="small"] {{ background: {on_desk}; }}
 QFrame[look="tools"] QPushButton[look="small"] {{ background: {c['button']}; }}
 QFrame[look="desk"] QPushButton[look="small"]:hover, QFrame[look="tools"] QPushButton[look="small"]:hover {{ background: {c['hover']}; }}
-QPushButton[look="tab"], QPushButton[look="tool"] {{ background: transparent; border: 2px solid transparent;
-  font-weight: {WEIGHT['normal']}; min-height: {low - 4}px; padding: 0 8px; }}
-QPushButton[look="tool"] {{ min-width: {low - 4}px; max-width: {low - 4}px; padding: 0; }}
+QPushButton[look="tab"], QPushButton[look="tool"] {{ background: transparent; border: 0;
+  font-weight: {WEIGHT['normal']}; min-height: {low}px; padding: 0 10px; }}
+QPushButton[look="tool"] {{ min-width: {low}px; max-width: {low}px; padding: 0; }}
 QPushButton[look="tab"]:hover, QPushButton[look="tool"]:hover {{ background: {c['hover']}; }}
 QPushButton[look="tab"]:checked, QPushButton[look="tool"]:checked {{ background: {c['selected']};
   color: {c['on_selected']}; font-weight: {WEIGHT['strong']}; }}
@@ -259,6 +262,11 @@ QPushButton[look="link"] {{ background: transparent; border: 2px solid transpare
   font-weight: {WEIGHT['normal']}; text-decoration: underline; }}
 QPushButton:focus, QPushButton[look="small"]:focus, QPushButton[look="link"]:focus, QPushButton[look="tab"]:focus, QPushButton[look="tool"]:focus {{
   border: 2px solid {c['select']}; }}
+QPushButton:focus {{ min-height: {high - 4}px; padding: 0 {SPACE['l']}px; }}
+QPushButton[look="small"]:focus {{ min-height: {low - 4}px; padding: 0 10px; }}
+QPushButton[look="tab"]:focus {{ min-height: {low - 4}px; padding: 0 8px; }}
+QPushButton[look="tool"]:focus {{ min-height: {low - 4}px; min-width: {low - 4}px; max-width: {low - 4}px; padding: 0; }}
+QPushButton[look="link"]:focus {{ min-height: 18px; padding: 0 1px; }}
 
 QLineEdit, QPlainTextEdit, QTextEdit, QComboBox, QSpinBox {{ background: {c['surface']}; border: {thin};
   border-radius: {CORNER['control']}px; padding: 0 {SPACE['m']}px;
