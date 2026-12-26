@@ -6,9 +6,10 @@ import re
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QPoint, QRect, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter
+from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import (
     QFrame,
+    QHBoxLayout,
     QLabel,
     QLayout,
     QPushButton,
@@ -19,8 +20,8 @@ from PySide6.QtWidgets import (
 )
 
 from . import issues as iss
+from . import look
 from .i18n import _
-from .theme import serif
 from .userdata import LANGUAGE_NAMES, language_of
 
 if TYPE_CHECKING:
@@ -28,11 +29,8 @@ if TYPE_CHECKING:
 
 MAX_NOTES = 150      # beyond this the margin only counts the rest
 MAX_CHIPS = 3
-PANEL_MIN, PANEL_MAX = 290, 330
-# Widths that fit the narrowest panel: a note's content is the panel minus the
-# scroll bar, the page margin and the note's own margins.
-WORD_PX = PANEL_MIN - 50     # the flagged words
-CHIP_PX = PANEL_MIN - 75     # the text of one suggestion button
+INSET = 14           # the current note is grey, this much wider than its words on each side
+RING = 3             # room of the ring around a link: its words start in line with the others
 _LONG_TOKEN = re.compile(r"\S{24,}")
 
 
@@ -54,8 +52,9 @@ def breakable(text: str) -> str:
 
 
 def _muted(text: str, wrap: bool = True) -> QLabel:
-    label = QLabel(text)
-    label.setProperty("muted", True)
+    label = look.role(QLabel(), "muted")
+    label.setTextFormat(Qt.TextFormat.PlainText)
+    label.setText(text)
     label.setWordWrap(wrap)
     if wrap:  # wraps to the width it gets, never asks for more
         label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
@@ -65,7 +64,7 @@ def _muted(text: str, wrap: bool = True) -> QLabel:
 class FlowLayout(QLayout):
     """Lays its widgets out left to right, starting a new line when the width runs out."""
 
-    def __init__(self, spacing: int = 6, line_spacing: int = 4):
+    def __init__(self, spacing: int = 8, line_spacing: int = 6):
         super().__init__()
         self._items = []
         self._spacing, self._line_spacing = spacing, line_spacing
@@ -119,149 +118,164 @@ class FlowLayout(QLayout):
 
 
 class Note(QFrame):
-    def __init__(self, issue: iss.Issue, word: str, window: Window):
+    """What to write, what it replaces, the kind of mistake, and why. Its actions show on the current one."""
+
+    def __init__(self, issue: iss.Issue, word: str, window: Window, width: int):
         super().__init__()
         self.issue, self.window_ = issue, window
-        self.color = QColor(window.theme.kinds[issue.kind])
-        self.setObjectName("note")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setToolTip(_("Show in the text"))
 
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 10, 8, 12)
         layout.setSpacing(5)
+        high = look.SIZE["control_small"]
 
-        flagged = QLabel()
-        font = serif(12.5)
-        font.setStrikeOut(issue.kind != "style")
-        flagged.setFont(font)
-        flagged.setText(_elide(flagged, shown(word), WORD_PX, Qt.TextElideMode.ElideMiddle))
+        kind = _muted(_(issue.kind), wrap=False)
+        kind.setMinimumHeight(high)
+        kind.setStyleSheet(f"font-size: {look.TEXT['small']}px")
+        kind.ensurePolished()
+        room = width - kind.sizeHint().width() - look.SPACE["m"]
+
+        words = FlowLayout()
+        for replacement in issue.replacements[:MAX_CHIPS]:
+            chip = look.role(QPushButton(), "small")
+            chip.ensurePolished()
+            chip.setText(_elide(chip, shown(replacement), room - 26).replace("&", "&&"))
+            chip.setToolTip(_("Replace with “{replacement}”", replacement=replacement))
+            chip.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+            chip.clicked.connect(lambda _=False, r=replacement: window.apply(issue, r))
+            words.addWidget(chip)
+        flagged = _muted("", wrap=False)
+        flagged.setProperty("struck", "true" if issue.replacements else "false")
+        flagged.setMinimumHeight(high)
+        flagged.ensurePolished()
+        flagged.setText(_elide(flagged, shown(word), room, Qt.TextElideMode.ElideMiddle))
         if flagged.text() != shown(word):
             flagged.setToolTip(word)
-        flagged.setStyleSheet(f"color: {self.color.name()};")
-        flagged.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
-        layout.addWidget(flagged)
+        words.addWidget(flagged)
+        first = QHBoxLayout()
+        first.setContentsMargins(RING, 0, 0, 0)
+        first.setSpacing(look.SPACE["m"])
+        first.addLayout(words, 1)
+        first.addWidget(kind, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addLayout(first)
 
         text = issue.message if issue.source == "LanguageTool" else f"{issue.message} ({issue.source})"
-        message = _muted(breakable(text))
-        small = QFont(message.font())
-        small.setPointSizeF(small.pointSizeF() * 0.92)
-        message.setFont(small)
-        layout.addWidget(message)
+        if text:
+            message = _muted(breakable(text))
+            message.setContentsMargins(RING, 0, 0, 0)
+            layout.addWidget(message)
 
-        if issue.replacements:
-            chips = FlowLayout()
-            for replacement in issue.replacements[:MAX_CHIPS]:
-                chip = QPushButton()
-                chip.setObjectName("chip")
-                chip.setText(_elide(chip, shown(replacement), CHIP_PX).replace("&", "&&"))
-                chip.setToolTip(_("Replace with “{replacement}”", replacement=replacement))
-                chip.setCursor(Qt.CursorShape.PointingHandCursor)
-                chip.clicked.connect(lambda _=False, r=replacement: window.apply(issue, r))
-                chips.addWidget(chip)
-            layout.addLayout(chips)
-
-        actions = FlowLayout(spacing=12, line_spacing=0)
+        self.actions = look.role(QWidget(), "clear")
+        links = FlowLayout(spacing=look.SPACE["m"], line_spacing=0)
+        self.actions.setLayout(links)
         for label, tip, slot in self._actions(word):
-            button = QPushButton(label)
+            button = look.role(QPushButton(label), "link")
             button.setToolTip(tip)
-            button.setObjectName("link")
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
             button.clicked.connect(slot)
-            actions.addWidget(button)
-        layout.addLayout(actions)
+            links.addWidget(button)
+        layout.addWidget(self.actions)
+        self.set_current(False)
+
+    def set_current(self, current: bool) -> None:
+        self.setProperty("current", current)
+        look.role(self, "note" if current else None)
+        self.actions.setVisible(current)
+        above = look.SPACE["m"] if current else 0
+        self.layout().setContentsMargins(INSET - RING, above, INSET, above)
 
     def _actions(self, word: str):
         yield _("Ignore"), _("Never flag this again for this text"), lambda: self.window_.ignore(self.issue)
         if self.issue.kind == "spelling" and word.strip():
             lang = language_of(self.issue.language)
-            yield (_("Add to dictionary"),
+            yield (_("Add to the dictionary"),
                    _("Add “{word}” to the {language} dictionary", word=word, language=_(LANGUAGE_NAMES[lang]))
                    if lang else _("Add “{word}” to the dictionary of all languages", word=word),
                    lambda: self.window_.add_word(word, lang))
         if self.issue.kind != "spelling":  # one rule covers all spelling: never offer to turn it off
-            yield _("Turn off rule"), _("Never apply this rule again"), lambda: self.window_.turn_off(self.issue)
+            yield _("Turn off the rule"), _("Never apply this rule again"), lambda: self.window_.turn_off(self.issue)
 
     def mousePressEvent(self, e) -> None:
         if e.button() == Qt.MouseButton.LeftButton:
             self.window_.reveal(self.issue)
         super().mousePressEvent(e)
 
-    def paintEvent(self, e) -> None:
-        super().paintEvent(e)
-        painter = QPainter(self)
-        painter.fillRect(QRect(0, 10, 3, self.height() - 22), self.color)
-
 
 class Margin(QScrollArea):
     def __init__(self, window: Window):
         super().__init__()
         self.window_ = window
-        self.setObjectName("margin")
+        self.notes_width = 0
         self.setWidgetResizable(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setFrameShape(QFrame.Shape.NoFrame)
-        self.setMinimumWidth(PANEL_MIN)
-        self.setMaximumWidth(PANEL_MAX)
-        self.show_hint(_("Issues appear here after a check."))
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.clear()
+
+    def set_room(self, notes: int, right: int) -> None:
+        """The width of the notes, and the blank at their right, where the scroll bar goes."""
+        self.setFixedWidth(notes + right)
+        if notes != self.notes_width:
+            self.notes_width = notes
+            if self.widget().findChild(Note):  # their words were shortened for another width
+                self.window_.margin_timer.start()
+        self._keep_width()
+
+    def resizeEvent(self, e) -> None:
+        super().resizeEvent(e)
+        self._keep_width()
+
+    def _keep_width(self) -> None:
+        right = max(0, self.viewport().width() - self.notes_width)  # with or without the scroll bar
+        self.widget().layout().setContentsMargins(0, 36, right, look.SIZE["page_top"])
 
     def _fresh(self) -> QVBoxLayout:
         """A new, empty page; :meth:`_attach` shows it once it is filled."""
         self._page = inner = QWidget()  # held until attached, or Python frees it
-        inner.setObjectName("marginInner")
         layout = QVBoxLayout(inner)
-        layout.setContentsMargins(0, 2, 6, 0)
-        layout.setSpacing(0)
+        layout.setSpacing(look.SPACE["m"])
         return layout
 
     def _attach(self, layout: QVBoxLayout) -> None:
         # Attach after filling: the scroll area sizes the page when it receives it.
         layout.addStretch()
         self.setWidget(self._page)
+        self._keep_width()
 
-    def show_hint(self, text: str) -> None:
-        layout = self._fresh()
-        hint = _muted(text)
-        hint.setContentsMargins(4, 6, 4, 0)
-        layout.addWidget(hint)
-        self._attach(layout)
+    def clear(self) -> None:
+        self._attach(self._fresh())
 
     def set_current(self, issue: iss.Issue | None) -> None:
         """Highlight the note of ``issue`` and scroll to it."""
         for note in self.widget().findChildren(Note):
             current = note.issue == issue
             if note.property("current") != current:
-                note.setProperty("current", current)
-                note.style().unpolish(note)
-                note.style().polish(note)
+                note.set_current(current)
             if current:
+                self.widget().layout().activate()
                 self.ensureWidgetVisible(note, 0, 40)
 
     def show_issues(self, issues: list[iss.Issue], text: str) -> None:
-        if not issues:
-            self.show_hint(_("No issues found."))
-            return
         layout = self._fresh()
-        title = QLabel(_("{n} to review", n=len(issues)))
-        bold = QFont(title.font())
-        bold.setPointSizeF(bold.pointSizeF() * 1.15)
-        bold.setWeight(QFont.Weight.DemiBold)
-        title.setFont(bold)
-        title.setContentsMargins(4, 0, 4, 2)
-        layout.addWidget(title)
-
-        kinds = self.window_.theme.kinds
         counts = [(k, sum(i.kind == k for i in issues)) for k in iss.KINDS]
-        legend = _muted("&nbsp; ".join(  # may wrap between items, never inside one
-            f"<span style='color:{kinds[k]}'>●</span>&nbsp;{n}&nbsp;{_(k)}" for k, n in counts if n))
-        legend.setTextFormat(Qt.TextFormat.RichText)
-        legend.setContentsMargins(4, 0, 4, 8)
-        layout.addWidget(legend)
+        count = FlowLayout(spacing=2, line_spacing=0)
+        count.addWidget(look.role(QLabel(_("{n} to review", n=len(issues)) if issues else _("Nothing to correct")),
+                                  "section"))
+        parts = [f"{n} {_(k)}" for k, n in counts if n]
+        for k, part in enumerate(parts):
+            label = _muted(part + ("," if k < len(parts) - 1 else ""), wrap=False)
+            label.setContentsMargins(0 if k else 14, 3, 0, 0)
+            count.addWidget(label)
+        head = QHBoxLayout()
+        head.setContentsMargins(INSET, 0, INSET, 0)
+        head.addLayout(count)
+        layout.addLayout(head)
 
         for issue in issues[:MAX_NOTES]:
-            layout.addWidget(Note(issue, iss.u16_slice(text, issue.offset, issue.end), self.window_))
+            layout.addWidget(Note(issue, iss.u16_slice(text, issue.offset, issue.end), self.window_,
+                                  self.notes_width - 2 * INSET))
         if len(issues) > MAX_NOTES:
             more = _muted(_("{n} more, shown in the text.", n=len(issues) - MAX_NOTES))
-            more.setContentsMargins(4, 8, 4, 0)
+            more.setContentsMargins(INSET, 0, INSET, 0)
             layout.addWidget(more)
         self._attach(layout)
