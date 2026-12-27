@@ -21,7 +21,7 @@ Requirements: Linux, Python ≥ 3.11, and a Java runtime ≥ 17. On X11, Qt also
 needs `libxcb-cursor0` (Debian/Ubuntu: `sudo apt install libxcb-cursor0`).
 
 ```bash
-pip install correcteur
+pip install git+https://github.com/corentinravoux/correcteur
 correcteur --download --grammalecte --ngrams fr,en   # engines into ~/.local/share/correcteur
 correcteur --install-desktop                         # adds "Correcteur" to the application menu
 ```
